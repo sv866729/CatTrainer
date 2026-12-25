@@ -92,6 +92,14 @@ export const LESSONS = [
       ['Add the word', ['Say “Sit”, wait a second, then give the hand signal.', 'Over time, make the signal smaller.'], 'He sits when you say it.'],
       ['Sit for dinner', ['Ask for one sit before you put his bowl down.', 'Try it in other rooms too.'], 'He sits in two different rooms.'],
     ], tip: 'Do not push his bottom down. Five tries is plenty for one session.' },
+  { id: 'door', name: 'Don’t run away', week: 5, why: 'Teach him that waiting by the door pays better than dashing out, and that coming back is always worth it.',
+    before: 'Get him a breakaway collar with your phone number, and ask the vet about a microchip. Training lowers the risk of losing him, but no cat is escape-proof.',
+    steps: [
+      ['A waiting spot', ['Put a mat or perch several feet from the front door.', 'Lure him onto it, say “Yes!” and treat him there.', 'Keep the door closed for now.'], 'He goes to the mat when you walk to the door.'],
+      ['Wait while the handle moves', ['Use an inside door, not the front door.', 'Ask him onto the mat and touch the handle. Treat him if he stays.', 'Next, open it an inch and close it again.'], 'He stays on the mat while the door opens an inch.'],
+      ['Wait while you go through', ['Still at an inside door, step through, come back and treat him on the mat.', 'If he dashes, calmly bring him back and make it easier.'], 'He waits while you go out and come back.'],
+      ['Come away from the door', ['With the front door shut, let him wander near it.', 'Call “Rusty, come!” once from across the room.', 'Give him his very best treat when he comes.'], 'He leaves the door and comes on the first call.'],
+    ], tip: 'Do not say hello or goodbye to him at the front door. Greet him at his mat. If he ever gets out, do not chase him: sit low, call softly and shake his treats.' },
   { id: 'bath', name: 'Bath time', week: 6, after: 'pickup', why: 'Most cats clean themselves and rarely need a bath. This gets him ready for the day he does.',
     before: 'Only give a real bath if he is dirty, smelly, or the vet asks. Kittens get cold fast, so use a warm room.',
     steps: [
@@ -107,11 +115,20 @@ export const LESSONS = [
       ['Tap an open palm', ['Hold your palm up like a high five, at his chest height.', 'Say “Yes!” when he touches it. Treat from your other hand.'], 'He taps your open palm.'],
       ['Add the words', ['Say “High five”, then show your palm.', 'Slowly raise your palm to his head height.'], 'He does it when you ask.'],
     ], tip: 'Do not grab his paw. Let him do it.' },
+  { id: 'leash', name: 'Walks on a leash', week: 8, after: 'pickup', why: 'Cats explore more than they march, so a good walk goes where Rusty wants, at his speed. Some cats never enjoy it, and that is fine.',
+    before: 'Stay indoors until the vet says his shots are finished and he has flea protection. Use a cat harness that fits a kitten, never a leash on a collar. Recheck the fit every week as he grows.',
+    steps: [
+      ['Meet the harness', ['Leave the harness by his bowl for a day.', 'Drape it over his back for a second, then treat.'], 'He eats with it lying on him.'],
+      ['Wear it indoors', ['Fasten it so one or two fingers fit underneath.', 'Play or feed him right away. Take it off after 2 minutes.', 'Flopping over or walking oddly is normal at first.'], 'He walks and plays normally in it.'],
+      ['Leash on, indoors', ['Clip on a light leash and follow him around the house.', 'Keep it loose. Stop and call him instead of pulling.'], 'He strolls with you holding the leash.'],
+      ['Sit outside', ['Only once the vet says yes. Carry him out in his carrier to a quiet spot with no dogs.', 'Open the carrier with the leash in your hand. Let him choose to come out.', 'Go home after 5 minutes.'], 'He looks around with a loose body.'],
+      ['Short walks', ['Let him lead for 5 to 10 minutes and bring treats.', 'Keep the carrier with you so he has a safe place to hide.', 'Check him for fleas and ticks at home.'], 'He explores calmly and climbs back in the carrier.'],
+    ], tip: 'Always carry him through the front door, so he never learns to walk out of it. Never tie him up or leave him outside alone. If he panics, cover him with a towel and take him in.' },
 ];
 
-export const WEEK_GOALS = ['Feel safe and learn his name', 'Accept hands and find his own spot', 'Paws, claws and brush', 'Start dogs and the carrier', 'First trick', 'Get ready for water', 'Second trick', 'Practice in new rooms', 'Practice with visitors', 'Longer, calmer holds', 'Ask for more, treat less often', 'Show off what he knows'];
+export const WEEK_GOALS = ['Feel safe and learn his name', 'Accept hands and find his own spot', 'Paws, claws and brush', 'Start dogs and the carrier', 'First trick and door manners', 'Get ready for water', 'Second trick', 'Wear a harness indoors', 'Practice with visitors', 'Longer, calmer holds', 'Ask for more, treat less often', 'Show off what he knows'];
 
-export const DAILY = [['meals', 'Fed small kitten meals', 'Usually 3 to 4 a day at his age'], ['water', 'Fresh water', 'Kept away from his litter box'], ['litter', 'Scooped the litter box', 'At least once a day'], ['play', 'Two playtimes with a toy', '5 to 10 minutes each'], ['check', 'Quick health check', 'Eating, peeing, pooping, bright eyes']];
+export const DAILY = [['meals', 'Fed small kitten meals', 'Usually 3 to 4 a day at his age'], ['water', 'Fresh water', 'Kept away from his litter box'], ['litter', 'Scooped the litter box', 'At least once a day'], ['play', 'Two playtimes with a toy', '5 to 10 minutes each'], ['check', 'Quick health check', 'Eating, peeing, pooping, bright eyes'], ['praise', 'Told him “Good boy!”', 'Catch him being calm or gentle, then praise and treat']];
 
 export const REPEATS = [['clawcheck', 'Check his claws', 14, 'Trim the sharp tips if he is ready'], ['brush', 'Brush him', 4, 'Every few days is plenty for short fur'], ['weigh', 'Weigh him', 7, 'He should gain every week. Tell the vet if he loses weight'], ['litterwash', 'Wash the litter box', 7, 'Mild unscented soap and fresh litter'], ['bedding', 'Wash his bedding', 7, 'Kennel and scratching post bed']];
 
