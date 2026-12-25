@@ -1,9 +1,11 @@
 import { load, save, backup, restore } from './store.js';
 import { showInstallHelp } from './install.js';
-import { LESSONS, WEEK_GOALS, DAILY, REPEATS, VET } from './lessons.js';
+import { LESSONS, TRACKS, HELPS, DAILY, REPEATS, VET } from './lessons.js';
 
-const NEED = 3; // relaxed sessions to pass a step
-const SLOTS = ['Morning, before breakfast', 'Midday', 'Evening, before dinner', 'Bedtime'];
+const NEED = 2; // good practices to pass a step
+const WEEKS = 16;
+const SLOTS = { am: 'Morning', pm: 'Night' };
+const RESULTS = { good: 'He did great', more: 'Not quite yet', scared: 'He got scared' };
 const main = document.getElementById('main'), toast = document.getElementById('toast');
 
 /* Dates are local days written as YYYY-MM-DD. */
@@ -16,82 +18,81 @@ const show = (k, o = { month: 'short', day: 'numeric' }) => day(k).toLocaleDateS
 const today = () => key(new Date());
 const isDay = (k) => /^\d{4}-\d\d-\d\d$/.test(k) && key(day(k)) === k;
 
-/* State, repaired on load so an old or damaged backup cannot break the app. */
+const lesson = (id) => LESSONS.find((l) => l.id === id);
+
+/* State, repaired on load so an old or damaged backup cannot break the app.
+   log holds one entry per practice: { d: day, slot: am, pm or x (extra), id, step, r: result }.
+   A set entry moves a lesson to a step by hand. */
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+const whole = (n, max) => Math.min(Math.max(Math.trunc(Number(n)) || 0, 0), max);
 function read() {
   const s = obj(load('state', {}));
   if (!isDay(s.start)) s.start = today();
   if (!isDay(s.born)) s.born = add(s.start, -61); // about two months old
-  for (const k of ['lessons', 'days', 'repeats', 'vet']) s[k] = obj(s[k]);
-  for (const l of LESSONS) {
-    const p = obj(s.lessons[l.id]), whole = (n, max) => Math.min(Math.max(Math.trunc(Number(n)) || 0, 0), max);
-    s.lessons[l.id] = { step: whole(p.step, l.steps.length), good: whole(p.good, NEED - 1), off: !!p.off, early: !!p.early, last: isDay(p.last) ? p.last : '' };
+  for (const k of ['days', 'repeats', 'vet']) s[k] = obj(s[k]);
+  s.log = Array.isArray(s.log) ? s.log : [];
+  if (s.lessons) { // the first version kept only the step reached and the good practices on it
+    for (const [id, p] of Object.entries(obj(s.lessons))) {
+      const l = lesson(id), step = l && whole(p?.step, l.steps.length);
+      if (step) s.log.push({ d: s.start, slot: 'set', id, step });
+      if (l && step < l.steps.length && p?.good > 0) s.log.push({ d: s.start, slot: 'x', id, step, r: 'good' });
+    }
+    delete s.lessons;
   }
-  for (const [k, d] of Object.entries(s.days)) {
-    if (!isDay(k)) { delete s.days[k]; continue; }
-    s.days[k] = { plan: (Array.isArray(d?.plan) ? d.plan : []).filter((x) => LESSONS.some((l) => l.id === x?.id)), care: obj(d?.care) };
-  }
+  s.log = s.log.filter((x) => isDay(x?.d) && lesson(x.id) && Number.isInteger(x.step) && x.step >= 0 && (x.slot === 'set' ? x.step <= lesson(x.id).steps.length : ['am', 'pm', 'x'].includes(x.slot) && x.step < lesson(x.id).steps.length && Object.hasOwn(RESULTS, x.r)));
+  for (const [k, d] of Object.entries(s.days)) { if (isDay(k)) s.days[k] = { care: obj(d?.care) }; else delete s.days[k]; }
   for (const k of ['repeats', 'vet']) for (const [id, v] of Object.entries(s[k])) if (!isDay(v)) delete s[k][id];
   return s;
 }
 let state = read();
+save('state', state);
 const store = () => { if (!save('state', state)) say('Could not save. Your device may be out of space.'); };
 
-const lesson = (id) => LESSONS.find((l) => l.id === id);
-const prog = (id) => state.lessons[id];
+/* Lessons start by the calendar and close only when every step is passed. */
+const entry = (d, slot) => state.log.find((x) => x.d === d && x.slot === slot);
+const starts = (id) => add(state.start, ((TRACKS.am[id] || TRACKS.pm[id]) - 1) * 7);
+function prog(id) { // replay the log: two good ones pass a step, a scary one goes back a step
+  const of = lesson(id).steps.length;
+  let step = 0, good = 0;
+  for (const x of state.log.filter((e) => e.id === id).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0))) {
+    if (x.slot === 'set') { step = x.step; good = 0; }
+    else if (x.r === 'good' && x.step === step && step < of) { if (++good >= NEED) { step++; good = 0; } }
+    else if (x.r === 'scared') { step = Math.max(0, Math.min(step, x.step) - (x.step < of - 1 || step < of ? 1 : 0)); good = 0; }
+  }
+  return { step, good };
+}
 const done = (l) => prog(l.id).step >= l.steps.length;
-const week = () => Math.max(1, Math.floor(between(state.start, today()) / 7) + 1);
-function status(l) {
-  const p = prog(l.id);
-  if (p.off) return 'off';
-  if (done(l)) return 'done';
-  if (p.early || p.step || p.good) return 'on';
-  if (l.week > week()) return 'later';
-  return l.after && !done(lesson(l.after)) ? 'waiting' : 'on';
+const current = (l) => Math.min(prog(l.id).step, l.steps.length - 1);
+const isOpen = (l, d) => !done(l) && (starts(l.id) <= d || state.log.some((x) => x.id === l.id && x.d <= d));
+const lastDay = (id, d) => state.log.reduce((m, x) => (x.id === id && x.slot !== 'set' && x.d < d && x.d > m ? x.d : m), '');
+
+/* Today's practice: the open lesson that has waited longest. With none open, review a finished one. */
+function planned(d, slot) {
+  const saved = entry(d, slot);
+  if (saved) return saved;
+  const other = slot === 'am' ? 'pm' : 'am', taken = entry(d, other)?.id || (slot === 'pm' ? planned(d, 'am').id : '');
+  const pick = (ids, ok) => ids.map(lesson).filter((l) => l.id !== taken && ok(l)).sort((a, b) => (lastDay(a.id, d) < lastDay(b.id, d) ? -1 : lastDay(a.id, d) > lastDay(b.id, d) ? 1 : 0))[0];
+  const mine = Object.keys(TRACKS[slot]), theirs = Object.keys(TRACKS[other]), open = (l) => isOpen(l, d), ready = (l) => open(l) && (!HELPS[l.id] || done(lesson(HELPS[l.id])));
+  const l = pick(mine, ready) || pick(theirs, ready) || pick(mine, open) || pick(theirs, open) || pick(mine, done) || pick(theirs, done) || lesson(mine[0]);
+  return { id: l.id, step: current(l) };
 }
 
-/* Pick the lessons that have waited longest. Finished ones come back now and then. */
-function planToday() {
-  const t = today();
-  const d = (state.days[t] ??= { plan: [], care: {} });
-  d.plan = d.plan.filter((x) => x.r || !['off', 'later', 'waiting'].includes(status(lesson(x.id))));
-  const room = SLOTS.length - d.plan.length;
-  if (room > 0) {
-    const score = (l) => (prog(l.id).last ? Math.min(between(prog(l.id).last, t), 30) : 4) * (done(l) ? 0.2 : 1);
-    const free = LESSONS.filter((l) => ['on', 'done'].includes(status(l)) && !d.plan.some((x) => x.id === l.id));
-    d.plan.push(...free.sort((a, b) => score(b) - score(a)).slice(0, room).map((l) => ({ id: l.id })));
-  }
-  return d;
-}
-
-function record(id, r) {
-  const before = JSON.stringify(state), l = lesson(id), p = prog(id), d = planToday();
-  let note = 'Saved. Same step next time.';
-  if (!done(l)) {
-    if (r === 'good' && ++p.good >= NEED) {
-      p.step++; p.good = 0;
-      note = done(l) ? `Rusty finished “${l.name}”!` : 'Rusty earned a stripe. On to the next step.';
-    } else if (r === 'good') note = `Good session. ${NEED - p.good} more to pass this step.`;
-    else if (r === 'scared') {
-      note = p.step ? 'We will go back one step. That is normal.' : 'We will keep this step, shorter and easier.';
-      p.step = Math.max(0, p.step - 1); p.good = 0;
-    }
-  } else if (r === 'scared') {
-    p.step = l.steps.length - 1; p.good = 0; note = 'We will practice the last step again.';
-  }
-  p.last = today();
-  const slot = d.plan.find((x) => x.id === id && !x.r);
-  if (slot) slot.r = r;
+function record(d, slot, id, step, r) {
+  const before = JSON.stringify(state), l = lesson(id), was = prog(id).step, item = { d, slot, id, step, r };
+  const at = slot === 'x' ? -1 : state.log.findIndex((x) => x.d === d && x.slot === slot);
+  if (at >= 0) state.log[at] = item; else state.log.push(item);
   store();
-  location.hash = '#today';
+  location.hash = slot === 'x' ? `#lesson/${id}` : d === today() ? '#today' : `#today/${d}`;
   draw();
-  say(note, before);
+  const p = prog(id);
+  say(p.step > was ? (done(l) ? `Rusty finished “${l.name}”!` : `Step passed! Next: “${l.steps[p.step][0]}”.`)
+    : p.step < was ? `Saved. Next time, back to “${l.steps[p.step][0]}”. That is normal.`
+      : r === 'good' && !done(l) ? 'Saved. One more good practice passes this step.' : r === 'scared' ? 'Saved. Give him a break, and keep the next one shorter.' : 'Saved.', before);
 }
 
 /* Small pieces of page */
 const ageWeeks = () => Math.max(0, Math.floor(between(state.born, today()) / 7));
-const stripes = (n, of, label) => `<span class="stripes" role="img" aria-label="${label}">${Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'in' : ''}"></i>`).join('')}</span>`;
-const stepStripes = (l) => stripes(prog(l.id).step, l.steps.length, `${prog(l.id).step} of ${l.steps.length} steps passed`);
+const stripes = (l) => `<span class="stripes" role="img" aria-label="${prog(l.id).step} of ${l.steps.length} stripes earned">${l.steps.map((_, i) => `<i class="${i < prog(l.id).step ? 'in' : ''}"></i>`).join('')}</span>`;
 const check = (act, id, on, name, note) => `<li><button class="check" type="button" data-act="${act}" data-id="${id}" aria-pressed="${on}"><span class="box" aria-hidden="true"></span><span><b>${name}</b><small>${note}</small></span></button></li>`;
 const due = (r) => (state.repeats[r[0]] ? add(state.repeats[r[0]], r[2]) : add(state.start, r[2]));
 const when = (k) => { const n = between(today(), k); return n < 0 ? `Was due ${show(k)}` : n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : `Due ${show(k)}`; };
@@ -99,59 +100,96 @@ const repeatRow = (r) => check('repeat', r[0], state.repeats[r[0]] === today(), 
 const vetDay = (v) => add(state.born, v[1] * 7);
 const vetRow = (v) => check('vet', v[0], !!state.vet[v[0]], v[2], `${state.vet[v[0]] ? `Done ${show(state.vet[v[0]])}` : `Around ${show(vetDay(v))}, at ${v[1]} weeks old`}. ${v[3]}`);
 
+const howTo = `<ol><li><b>Two practices a day,</b> one in the morning and one at night. Tap one to see what to do. It takes 2 to 5 minutes.</li><li><b>Tap how it went.</b> After ${NEED} good practices he passes that step and earns a stripe. Then the app shows you the next step.</li><li><b>New lessons start on set dates.</b> Each lesson stays open until he passes all its steps, however long that takes.</li></ol>`;
+
+/* The three answers, each with what the app will do next. */
+function answers(l, step) {
+  const p = prog(l.id), fin = done(l), on = step === p.step;
+  return [
+    ['good', fin || !on ? 'Keeps his skill fresh' : p.good + 1 < NEED ? `Good practice ${p.good + 1} of ${NEED} on this step` : step + 1 < l.steps.length ? 'He passes this step and moves up' : 'He passes the last step'],
+    ['more', 'Same step again next time'],
+    ['scared', p.step && !(fin && step < l.steps.length - 1) ? 'Goes back one step, to something easier' : 'Same step next time, but shorter'],
+  ];
+}
+
+/* One step: what to do, then how it went. slot x means extra practice. */
+function stepPage(d, slot, id, step) {
+  const l = lesson(id), [title, todo, goal] = l.steps[step], did = slot === 'x' ? null : entry(d, slot), p = prog(id), helper = HELPS[id] && lesson(HELPS[id]);
+  return `<a class="back" href="${slot === 'x' ? `#lesson/${id}` : `#today${d === today() ? '' : `/${d}`}`}">‹ Back</a>
+    <p class="when">${slot === 'x' ? 'Extra practice' : `${SLOTS[slot]} practice, ${show(d)}`}</p><h1 tabindex="-1">${title}</h1>
+    <p>${l.name}, step ${step + 1} of ${l.steps.length}${done(l) ? ' (review)' : ''}</p>
+    ${l.before ? `<p class="warn"><b>First:</b> ${l.before}</p>` : ''}
+    ${helper && !done(helper) ? `<p class="warn">Rusty has not finished <a href="#lesson/${helper.id}">${helper.name}</a> yet. Practice that first, and go extra slowly here.</p>` : ''}
+    <section class="step"><h2>Do this now</h2><ol class="do">${todo.map((x) => `<li>${x}</li>`).join('')}</ol><p class="goal"><b>It went well if:</b> ${goal}</p></section>
+    <h2>${did ? 'You saved this. Tap to change it' : 'Done? Tap how it went'}</h2><div class="answers">${answers(l, step).map(([r, note]) => `<button class="${(did ? did.r === r : r === 'good') ? '' : 'quiet'}" type="button" data-act="record" data-id="${id}" data-r="${r}" data-d="${d}" data-slot="${slot}" data-step="${step}" ${did ? `aria-pressed="${did.r === r}"` : ''}><b>${RESULTS[r]}</b>${did ? '' : `<small>${note}</small>`}</button>`).join('')}</div>
+    ${step === p.step ? `<p class="tip">Good practices on this step so far: ${p.good} of ${NEED}</p>` : ''}
+    <h2>Good to know</h2><p>${l.tip}</p>
+    ${slot === 'x' ? '' : `<p><a href="#lesson/${id}">See the whole “${l.name}” lesson</a></p>`}`;
+}
+
 const pages = {
-  today() {
-    const d = planToday(), did = d.plan.filter((x) => x.r).length;
-    store();
-    const next = d.plan.findIndex((x) => !x.r);
-    const rows = d.plan.map((x, i) => {
-      const l = lesson(x.id), step = l.steps[Math.min(prog(x.id).step, l.steps.length - 1)];
-      const word = { good: 'Went well', more: 'Needs practice', scared: 'Too much today' }[x.r];
-      return `<li><a class="session ${x.r ? 'did' : ''} ${i === next ? 'next' : ''}" href="#lesson/${l.id}"><small>${SLOTS[i]}</small><b>${l.name}</b><span>${word || (done(l) ? 'Quick refresher' : step[0])}</span></a></li>`;
+  today(on) {
+    const t = today(), d = isDay(on || '') && on >= state.start && on < t ? on : t, live = d === t, w = Math.floor(between(state.start, d) / 7) + 1;
+    const next = live ? Object.keys(SLOTS).find((k) => !entry(d, k)) : '';
+    const rows = Object.keys(SLOTS).map((k) => {
+      const x = planned(d, k), did = entry(d, k), l = lesson(x.id);
+      const line = did ? `✓ ${RESULTS[did.r]}` : done(l) ? 'Quick review' : `Step ${x.step + 1} of ${l.steps.length}: ${l.steps[x.step][0]}`;
+      return `<li><a class="session ${did ? 'did' : ''} ${k === next ? 'next' : ''}" href="#practice/${d}/${k}"><small>${SLOTS[k]}${!live && !did ? ', nothing saved' : ''}</small><b>${l.name}</b><span>${line}</span></a></li>`;
     }).join('');
-    const soon = REPEATS.filter((r) => due(r) <= today() || state.repeats[r[0]] === today());
-    const vet = VET.filter((v) => !state.vet[v[0]] && vetDay(v) <= add(today(), 7));
-    const passed = LESSONS.reduce((n, l) => n + prog(l.id).step, 0), all = LESSONS.reduce((n, l) => n + l.steps.length, 0);
-    const w = week();
-    return `<p class="when">${show(today(), { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-      <h1 tabindex="-1">${did && did === d.plan.length ? 'Rusty is done for today' : 'Rusty’s day'}</h1>
+    const soon = REPEATS.filter((r) => due(r) <= t || state.repeats[r[0]] === t);
+    const vet = VET.filter((v) => !state.vet[v[0]] && vetDay(v) <= add(t, 7));
+    const all = LESSONS.reduce((sum, l) => sum + l.steps.length, 0), got = LESSONS.reduce((sum, l) => sum + prog(l.id).step, 0);
+    const fresh = LESSONS.filter((l) => starts(l.id) > t).sort((a, b) => (starts(a.id) < starts(b.id) ? -1 : 1))[0];
+    const to = (k) => (k === t ? '#today' : `#today/${k}`);
+    return `<p class="when">${show(d, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+      <h1 tabindex="-1">${!live ? 'Looking back' : next ? 'Rusty’s day' : 'Rusty is done for today'}</h1>
       <div class="band"><svg viewBox="0 0 120 100" aria-hidden="true"><use href="#cat"/></svg>
-        <div><b>${w <= 12 ? `Week ${w} of 12` : 'Keeping it up'}</b><span>${w <= 12 ? WEEK_GOALS[w - 1] : 'Short refreshers and any steps left'}</span><span>${ageWeeks()} weeks old, ${passed} of ${all} stripes earned</span></div></div>
-      <h2>Training <small>2 to 5 minutes each</small></h2>
-      ${rows ? `<ol class="plain">${rows}</ol>` : '<p>No lessons are on. Turn some on in Lessons.</p>'}
-      ${vet.length ? `<h2>Vet</h2><ul class="plain">${vet.map(vetRow).join('')}</ul>` : ''}
-      <h2>Daily care</h2><ul class="plain">${DAILY.map((c) => check('care', c[0], !!d.care[c[0]], c[1], c[2])).join('')}${soon.map(repeatRow).join('')}</ul>`;
+        <div><b>${w <= WEEKS ? `Week ${w} of ${WEEKS}` : 'Past the 16 weeks'}</b><span>${got} of ${all} stripes earned</span><span>${ageWeeks()} weeks old</span></div></div>
+      ${state.knows2 ? '' : `<section class="step how"><h2>How it works</h2>${howTo}<button type="button" data-act="knows" data-id="x">Got it</button></section>`}
+      <h2>Training <small>2 to 5 minutes each</small></h2><ol class="plain">${rows}</ol>
+      <div class="days">${d > state.start ? `<a href="${to(add(d, -1))}">‹ ${show(add(d, -1))}</a>` : '<span></span>'}${live ? '' : `<a href="${to(add(d, 1))}">${show(add(d, 1))} ›</a>`}</div>
+      ${live && fresh ? `<p class="tip">Next new lesson: <a href="#lesson/${fresh.id}">${fresh.name}</a>, ${show(starts(fresh.id))}</p>` : ''}
+      ${live && vet.length ? `<h2>Vet</h2><ul class="plain">${vet.map(vetRow).join('')}</ul>` : ''}
+      <h2>Daily care</h2><ul class="plain">${DAILY.map((c) => check('care', c[0], !!state.days[d]?.care[c[0]], c[1], c[2]).replace('<button', `<button data-d="${d}"`)).join('')}${live ? soon.map(repeatRow).join('') : ''}</ul>`;
   },
+  practice(d, slot) {
+    if (!isDay(d || '') || d < state.start || d > today() || !Object.hasOwn(SLOTS, slot || '')) return pages.today();
+    const x = planned(d, slot);
+    return stepPage(d, slot, x.id, x.step);
+  },
+  extra(id) { return lesson(id) ? stepPage(today(), 'x', id, current(lesson(id))) : pages.lessons(); },
   lessons() {
-    const groups = [['on', 'Working on now'], ['waiting', 'Waiting on another lesson'], ['later', 'Coming up'], ['done', 'Finished'], ['off', 'Turned off']];
-    return `<h1 tabindex="-1">Lessons</h1><p>Rusty earns one stripe for each step he passes.</p>${groups.map(([s, title]) => {
-      const some = LESSONS.filter((l) => status(l) === s);
-      return some.length ? `<h2>${title}</h2><ul class="plain">${some.map((l) => `<li><a class="card" href="#lesson/${l.id}"><b>${l.name}</b><small>${s === 'later' ? `Starts week ${l.week}` : s === 'waiting' ? `After “${lesson(l.after).name}”` : s === 'done' ? 'All steps passed' : s === 'off' ? 'Not in his schedule' : l.steps[prog(l.id).step][0]}</small>${stepStripes(l)}</a></li>`).join('')}</ul>` : '';
+    const t = today(), kind = (l) => (done(l) ? 'done' : isOpen(l, t) ? 'open' : 'later');
+    return `<h1 tabindex="-1">Lessons</h1><p>Lessons open on set dates and stay open until Rusty passes every step. Each step he passes earns a stripe.</p>${[['open', 'Open now'], ['later', 'Coming up'], ['done', 'Finished']].map(([k, title]) => {
+      const some = LESSONS.filter((l) => kind(l) === k).sort((a, b) => (starts(a.id) < starts(b.id) ? -1 : starts(a.id) > starts(b.id) ? 1 : 0));
+      return some.length ? `<h2>${title}</h2><ul class="plain">${some.map((l) => `<li><a class="card" href="#lesson/${l.id}"><b>${l.name}</b><small>${k === 'later' ? `Starts ${show(starts(l.id))}` : k === 'done' ? 'All steps passed' : `Now on step ${prog(l.id).step + 1} of ${l.steps.length}: ${l.steps[current(l)][0]}`}</small>${stripes(l)}</a></li>`).join('')}</ul>` : '';
     }).join('')}`;
   },
   lesson(id) {
     const l = lesson(id);
     if (!l) return pages.lessons();
-    const p = prog(id), s = status(l), at = Math.min(p.step, l.steps.length - 1), step = l.steps[at];
-    return `<a class="back" href="#lessons">‹ All lessons</a><h1 tabindex="-1">${l.name}</h1>${stepStripes(l)}<p>${l.why}</p>
+    const p = prog(id), open = isOpen(l, today());
+    return `<a class="back" href="#lessons">‹ All lessons</a><h1 tabindex="-1">${l.name}</h1><p>${l.why}</p>
       ${l.before ? `<p class="warn">${l.before}</p>` : ''}
-      ${s === 'later' || s === 'waiting' ? `<p>${s === 'later' ? `This starts in week ${l.week}.` : `This starts after “${lesson(l.after).name}”.`}</p><button class="quiet" type="button" data-act="early" data-id="${id}">Start this now</button>` : ''}
-      ${s === 'off' ? `<button type="button" data-act="toggle" data-id="${id}">Turn this lesson on</button>` : ''}
-      <section class="step"><p class="when">${done(l) ? 'Refresher' : `Step ${at + 1} of ${l.steps.length}`}</p><h2>${step[0]}</h2><ol>${step[1].map((x) => `<li>${x}</li>`).join('')}</ol><p><b>He is ready to move on when:</b> ${step[2]}</p>${done(l) ? '' : `<p>${p.good} of ${NEED} relaxed sessions so far.</p>`}</section>
-      ${s === 'on' || s === 'done' ? `<h2>How did it go?</h2><div class="answers"><button type="button" data-act="record" data-r="good" data-id="${id}">He was relaxed</button><button class="quiet" type="button" data-act="record" data-r="more" data-id="${id}">He needs more practice</button><button class="quiet" type="button" data-act="record" data-r="scared" data-id="${id}">He was scared or upset</button></div>` : ''}
-      <p class="tip">${l.tip}</p>
-      <h2>All steps</h2><ul class="plain steps">${l.steps.map((x, i) => `<li><button type="button" data-act="jump" data-id="${id}" data-i="${i}" ${i === p.step ? 'aria-current="step"' : ''}><b>${i + 1}. ${x[0]}</b><small>${i < p.step ? 'Passed. Tap to go back to it' : i === p.step ? 'You are here' : 'Tap to skip ahead to it'}</small></button></li>`).join('')}</ul>
-      ${s === 'off' ? '' : `<button class="quiet" type="button" data-act="toggle" data-id="${id}">Turn this lesson off</button>`}`;
+      <p>${done(l) ? 'Finished. It comes back now and then as a review.' : open ? 'Open now. It stays open until he passes every step.' : `Starts ${show(starts(id))}. You can start early with an extra practice.`}</p>
+      ${HELPS[id] && !done(lesson(HELPS[id])) ? `<p>It joins your daily plan once he finishes <a href="#lesson/${HELPS[id]}">${lesson(HELPS[id]).name}</a>.</p>` : ''}
+      <a class="button" href="#extra/${id}">${done(l) ? 'Review this lesson' : `Practice step ${p.step + 1} now`}</a>
+      <h2>The steps, in order</h2>
+      <ol class="plain path">${l.steps.map((x, i) => `<li class="${i < p.step ? 'past' : i === p.step ? 'here' : ''}" ${i === p.step ? 'aria-current="step"' : ''}><b>${i + 1}. ${x[0]}</b><small>${i < p.step ? 'Passed' : i === p.step ? `You are here, ${p.good} of ${NEED} good practices` : 'Later'}</small></li>`).join('')}</ol>
+      <details><summary>On the wrong step? Change it</summary><p>Tap the step you want to practice.</p><div class="answers">${l.steps.map((x, i) => `<button class="quiet" type="button" data-act="jump" data-id="${id}" data-step="${i}">${i + 1}. ${x[0]}</button>`).join('')}</div></details>
+      <h2>Good to know</h2><p>${l.tip}</p>`;
   },
   plan() {
-    const w = week();
-    return `<h1 tabindex="-1">12-week plan</h1><p>Weeks show when lessons start. Rusty sets the pace after that, so do not worry if one takes longer.</p>
-      <ol class="plain weeks">${WEEK_GOALS.map((g, i) => {
-        const from = add(state.start, i * 7), to = add(from, 6), fresh = LESSONS.filter((l) => l.week === i + 1);
-        const vet = VET.filter((v) => { const k = vetDay(v); return (k >= from || i === 0) && k <= to; });
-        return `<li class="${i + 1 === w ? 'now' : ''}"><small>Week ${i + 1}, ${show(from)} to ${show(to)}${i + 1 === w ? ' (this week)' : ''}</small><b>${g}</b>${fresh.length ? `<span>New: ${fresh.map((l) => `<a href="#lesson/${l.id}">${l.name}</a>`).join("&nbsp; ")}</span>` : '<span>Keep working on open lessons</span>'}${vet.length ? `<span>Vet: ${vet.map((v) => v[2]).join(', ')}</span>` : ''}</li>`;
-      }).join('')}</ol>
-      <h2>Phone reminders</h2><p>This adds four training reminders a day to your calendar for 12 weeks, at 8:00, 1:00, 6:00 and 8:30. You can change the times there.</p><a class="button" href="reminders.ics">Add reminders to calendar</a>`;
+    const now = Math.floor(between(state.start, today()) / 7);
+    return `<h1 tabindex="-1">${WEEKS}-week plan</h1><p>This shows when new lessons start. Older ones keep going until Rusty passes them, so nothing gets cut short.</p>
+      ${Array.from({ length: WEEKS }, (_, w) => {
+        const from = add(state.start, w * 7), to = add(from, 6), fresh = LESSONS.filter((l) => starts(l.id) === from);
+        const vet = VET.filter((v) => { const k = vetDay(v); return (k >= from || w === 0) && k <= to; }).map((v) => v[2]);
+        const count = state.log.filter((x) => x.slot in SLOTS && x.d >= from && x.d <= to).length;
+        return `<section class="week ${w === now ? 'now' : ''}"><h2>Week ${w + 1}${w === now ? ', this week' : ''}</h2><small>${show(from)} to ${show(to)}${w <= now ? `, ${count} of 14 practices done` : ''}</small>
+          ${fresh.map((l) => `<a href="#lesson/${l.id}">Start: ${l.name}${done(l) ? ' ✓' : ''}</a>`).join('') || '<span>Keep going with open lessons</span>'}${vet.length ? `<span>Vet: ${vet.join(', ')}</span>` : ''}</section>`;
+      }).join('')}
+      <h2>Phone reminders</h2><p>This adds a morning and a night reminder to your calendar for ${WEEKS} weeks, at 8:00 AM and 8:00 PM. You can change the times there.</p><a class="button" href="reminders.ics">Add reminders to calendar</a>`;
   },
   care() {
     return `<h1 tabindex="-1">Care</h1><h2>Vet visits</h2><p>Dates are a guide. Your vet’s schedule comes first.</p><ul class="plain">${VET.map(vetRow).join('')}</ul>
@@ -163,6 +201,7 @@ const pages = {
     return `<h1 tabindex="-1">Help</h1><section class="step urgent"><h2>Call a vet right away if he</h2><ul class="dots"><li>Strains to pee or cannot pee</li><li>Has trouble breathing, collapses or has a seizure</li><li>Has not eaten for 12 hours, or is limp or cold</li><li>Keeps vomiting or has bloody diarrhea</li><li>Swallowed string or something poisonous</li></ul>
       <p><b>Poison help, US, day and night. A fee may apply.</b></p><a class="button" href="tel:+18884264435">ASPCA: (888) 426-4435</a><a class="button" href="tel:+18557647661">Pet Poison Helpline: <span class="nowrap">(855) 764-7661</span></a></section>
       <h2>Never in reach</h2><p>Lilies (even the pollen or vase water), human medicine, antifreeze, essential oils, onion, garlic, grapes, chocolate, string, and flea products made for dogs.</p>
+      <h2>How training works</h2>${howTo}
       <h2>Rusty’s dates</h2><label>Birthday (a guess is fine)<input type="date" id="born" value="${state.born}" max="${today()}"></label><label>Training started<input type="date" id="start" value="${state.start}" max="${today()}"></label>
       <h2>Backup</h2><p>Everything is saved only on this device. Save a copy before you delete the app or change phones.</p><button class="quiet" type="button" data-act="backup">Save a backup</button><label>Restore a backup<input type="file" id="restore" accept=".json,application/json"></label>
       <p class="tip">This app gives general advice. It does not replace your vet.</p>`;
@@ -171,13 +210,14 @@ const pages = {
 
 let shown = '';
 function draw() {
-  const hash = location.hash.slice(1) || 'today', [name, id] = hash.split('/');
+  const hash = location.hash.slice(1) || 'today', [name, ...args] = hash.split('/');
   const page = Object.hasOwn(pages, name) ? name : 'today';
   const a = document.activeElement, same = shown === hash;
   const back = same && a?.dataset?.act ? `[data-act="${a.dataset.act}"][data-id="${a.dataset.id}"]` : '';
-  main.innerHTML = pages[page](id);
+  main.innerHTML = pages[page](...args);
+  const tab = { lesson: 'lessons', extra: 'lessons', practice: 'today' }[page] || page;
   for (const link of document.querySelectorAll('nav a')) {
-    if (link.hash === `#${page === 'lesson' ? 'lessons' : page}`) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+    if (link.hash === `#${tab}`) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
   if (back) main.querySelector(back)?.focus({ preventScroll: true });
   else if (!same && shown) { scrollTo(0, 0); main.querySelector('h1')?.focus({ preventScroll: true }); }
@@ -211,15 +251,15 @@ const flip = (box, id) => { if (box[id]) delete box[id]; else box[id] = today();
 main.addEventListener('click', (event) => {
   const b = event.target.closest('[data-act]');
   if (!b) return;
-  const { act, id } = b.dataset, before = JSON.stringify(state);
-  if (act === 'record') return record(id, b.dataset.r);
+  const { act, id, d } = b.dataset;
+  if (act === 'record') return record(d, b.dataset.slot, id, +b.dataset.step, b.dataset.r);
   if (act === 'backup') return void saveBackup();
-  if (act === 'care') flip(planToday().care, id);
+  if (act === 'care') flip((state.days[d] ??= { care: {} }).care, id);
   if (act === 'vet') flip(state.vet, id);
   if (act === 'repeat') { if (state.repeats[id] === today()) delete state.repeats[id]; else state.repeats[id] = today(); }
-  if (act === 'early') prog(id).early = true;
-  if (act === 'toggle') prog(id).off = !prog(id).off;
-  if (act === 'jump') { if (+b.dataset.i === prog(id).step) return; Object.assign(prog(id), { step: +b.dataset.i, good: 0, early: true }); }
+  if (act === 'knows') state.knows2 = true;
+  const before = JSON.stringify(state);
+  if (act === 'jump') state.log.push({ d: today(), slot: 'set', id, step: +b.dataset.step });
   store();
   draw();
   if (act === 'jump') { scrollTo(0, 0); say('Moved to that step.', before); }
