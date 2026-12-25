@@ -1,0 +1,115 @@
+:root {
+  color-scheme: light dark;
+  --accent: #b04a12;
+  --rust: #a4420d;
+  --pine: #17473d;
+  --line: #cfdad4;
+  --page: #edf2ef;
+  --card: #ffffff;
+  --ink: #17231f;
+  --soft: #51625b;
+  /* Space taken by the notch, rounded corners and home bar. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --page: #0f1614; --card: #1a2421; --ink: #eef4f1; --soft: #a3b5ad; --rust: #f3a064; --line: #33433d; }
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: calc(var(--safe-top) + 16px) calc(var(--safe-right) + 16px) calc(var(--safe-bottom) + 96px) calc(var(--safe-left) + 16px);
+  background: var(--page);
+  color: var(--ink);
+  font: 17px/1.45 system-ui, -apple-system, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  overflow-wrap: anywhere;
+}
+h1 { margin: 4px 0 16px; font-size: 32px; line-height: 1.15; }
+h1:focus { outline: 0; }
+h2 { margin: 30px 0 10px; font-size: 21px; line-height: 1.25; }
+h2 small { font-size: 15px; font-weight: 400; color: var(--soft); margin-left: 6px; }
+p { margin: 0 0 12px; }
+a { color: var(--rust); }
+
+button, input { font: inherit; color: inherit; min-height: 48px; border-radius: 12px; } /* 16px+ text stops iOS zooming in */
+button { padding: 0 18px; border: 0; background: var(--accent); color: #ffffff; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+button:active { opacity: .7; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { button:hover { filter: brightness(1.08); } }
+
+#install { display: flex; align-items: center; gap: 10px; margin: 0 0 20px; padding: 12px 8px 12px 16px; border-radius: 14px; background: var(--card); }
+#install p { flex: 1; margin: 0; font-size: 16px; }
+#install-close { min-width: 44px; padding: 0; background: none; color: var(--soft); }
+
+
+small { font-size: 15px; color: var(--soft); }
+.defs { position: absolute; }
+.plain { margin: 0; padding: 0; list-style: none; }
+.plain > li { margin-bottom: 8px; }
+.dots { padding-left: 22px; }
+.when { margin: 0; color: var(--soft); }
+
+.band { display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 18px; background: var(--pine); color: #ffffff; }
+.band svg { width: 84px; flex: none; }
+.band div > * { display: block; }
+.band b { font-size: 21px; }
+.band span { font-size: 16px; }
+
+.session, .card { display: block; padding: 12px 16px; border-radius: 14px; background: var(--card); color: var(--ink); text-decoration: none; }
+.session > *, .card > * { display: block; }
+.session.next { box-shadow: inset 0 0 0 2px var(--accent); }
+.session.did { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.session.did b { font-weight: 500; }
+
+/* One tabby stripe per step he has passed. */
+.stripes { display: flex; gap: 7px; margin: 10px 0 6px; padding-left: 4px; }
+.stripes i { width: 11px; height: 22px; border-radius: 6px; transform: skewX(-14deg); box-shadow: inset 0 0 0 2px var(--line); }
+.stripes i.in { background: var(--accent); box-shadow: none; }
+
+.check { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 16px; background: var(--card); color: var(--ink); font-weight: 400; text-align: left; }
+.check b, .check small { display: block; }
+.box { flex: none; width: 26px; height: 26px; border: 2px solid var(--soft); border-radius: 8px; }
+.check[aria-pressed="true"] .box { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12l5 5 9-10' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.check[aria-pressed="true"] b { color: var(--soft); }
+
+.back { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+.step { margin: 16px 0; padding: 16px 18px; border-radius: 18px; background: var(--card); }
+.step h2 { margin-top: 2px; }
+.step ol { padding-left: 24px; }
+.step li { margin-bottom: 8px; }
+.step p:last-child { margin: 0; }
+.warn { padding: 12px 16px; border-radius: 14px; box-shadow: inset 0 0 0 2px var(--accent); }
+.tip { margin-top: 24px; color: var(--soft); }
+.answers { display: grid; gap: 8px; }
+.quiet { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--soft); }
+.steps { margin-bottom: 16px; }
+.steps button { width: 100%; padding: 10px 16px; background: var(--card); color: var(--ink); font-weight: 400; text-align: left; }
+.steps button > * { display: block; }
+.steps b { font-weight: 600; }
+.steps [aria-current] { box-shadow: inset 0 0 0 2px var(--accent); }
+
+.weeks > li { padding: 14px 16px; border-radius: 14px; background: var(--card); }
+.weeks > li > * { display: block; }
+.weeks span { margin-top: 4px; }
+.weeks span a { display: inline-block; padding: 4px 0; }
+.weeks .now { box-shadow: inset 0 0 0 2px var(--accent); }
+.nowrap { white-space: nowrap; }
+.button { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: center; justify-content: center; min-height: 48px; margin-top: 8px; padding: 8px 16px; border-radius: 12px; background: var(--accent); color: #ffffff; font-weight: 600; text-align: center; text-decoration: none; }
+label { display: block; margin: 14px 0; }
+input { display: block; width: 100%; margin-top: 6px; padding: 10px 14px; border: 1px solid var(--soft); background: var(--card); }
+
+nav { position: fixed; z-index: 2; inset: auto 0 0; display: flex; justify-content: center; padding: 6px var(--safe-right) calc(var(--safe-bottom) + 6px) var(--safe-left); border-top: 1px solid var(--line); background: var(--card); }
+nav a { flex: 1; max-width: 128px; min-height: 48px; border-radius: 10px; color: var(--soft); font-size: 13px; text-align: center; text-decoration: none; }
+nav svg { display: block; width: 26px; height: 26px; margin: 2px auto 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+nav [aria-current] { color: var(--rust); font-weight: 700; }
+#toast { position: fixed; z-index: 3; left: 16px; right: 16px; bottom: calc(var(--safe-bottom) + 76px); display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 608px; min-height: 56px; margin: 0 auto; padding: 4px 6px 4px 18px; border-radius: 14px; background: var(--pine); color: #ffffff; }
+#toast button { background: none; text-decoration: underline; }

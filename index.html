@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rusty&#x27;s Kitten School</title>
+<meta name="description" content="A daily training and care plan for Rusty the tabby kitten.">
+<meta name="theme-color" content="#17473d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Rusty">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<aside id="install" hidden>
+  <p id="install-text"></p>
+  <button id="install-go" type="button" hidden>Install</button>
+  <button id="install-close" type="button" aria-label="Dismiss">✕</button>
+</aside>
+
+<svg width="0" height="0" class="defs" aria-hidden="true"><symbol id="cat" viewBox="0 0 120 100">
+  <path d="M22 50 20 10q0-4 4-2l22 14q14-4 28 0L96 8q4-2 4 2l-2 40q2 42-38 42T22 50z" fill="#ef9a52"/>
+  <path d="M60 22v17M48 23l3 13M72 23l-3 13M22 54l15 3M23 67l14-1M98 54l-15 3M97 67l-14-1" stroke="#8f3a0c" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <ellipse cx="44" cy="54" rx="6" ry="7" fill="#17231f"/><ellipse cx="76" cy="54" rx="6" ry="7" fill="#17231f"/><circle cx="46" cy="51" r="2" fill="#fff"/><circle cx="78" cy="51" r="2" fill="#fff"/>
+  <path d="M55 65h10l-5 6z" fill="#8f3a0c"/><path d="M60 71q-5 8-11 4M60 71q5 8 11 4" stroke="#17231f" stroke-width="3" stroke-linecap="round" fill="none"/>
+</symbol></svg>
+<main id="main"></main>
+<div id="toast" role="status" hidden></div>
+<nav aria-label="Main">
+  <a href="#today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4"/></svg>Today</a>
+  <a href="#lessons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l-3 16M12.500 4l-3 16M18 4l-3 16"/></svg>Lessons</a>
+  <a href="#plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h4M11 6h9M4 12h4M11 12h9M4 18h4M11 18h9"/></svg>Plan</a>
+  <a href="#care"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20C2 13 4 5 9 5c2 0 3 2 3 2s1-2 3-2c5 0 7 8-3 15z"/></svg>Care</a>
+  <a href="#help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>Help</a>
+</nav>
+<noscript>This app needs JavaScript.</noscript>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
