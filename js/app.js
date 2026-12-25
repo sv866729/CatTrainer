@@ -4,6 +4,7 @@ import { LESSONS, TRACKS, HELPS, DAILY, REPEATS, VET } from './lessons.js';
 
 const NEED = 2; // good practices to pass a step
 const WEEKS = 16;
+const REVIEW = [7, 14, 30]; // days until a finished lesson comes back, longer each time it goes well
 const SLOTS = { am: 'Morning', pm: 'Night' };
 const RESULTS = { good: 'He did great', more: 'Not quite yet', scared: 'He got scared' };
 const main = document.getElementById('main'), toast = document.getElementById('toast');
@@ -51,34 +52,41 @@ const store = () => { if (!save('state', state)) say('Could not save. Your devic
 /* Lessons start by the calendar and close only when every step is passed. */
 const entry = (d, slot) => state.log.find((x) => x.d === d && x.slot === slot);
 const starts = (id) => add(state.start, ((TRACKS.am[id] || TRACKS.pm[id]) - 1) * 7);
-function prog(id) { // replay the log: two good ones pass a step, a scary one goes back a step
+function prog(id) { // replay the log: two good ones pass a step, a scary one goes back a step.
+  // Once finished, a review that goes badly opens the last step again.
   const of = lesson(id).steps.length;
-  let step = 0, good = 0;
+  let step = 0, good = 0, reviews = 0;
   for (const x of state.log.filter((e) => e.id === id).sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0))) {
     if (x.slot === 'set') { step = x.step; good = 0; }
-    else if (x.r === 'good' && x.step === step && step < of) { if (++good >= NEED) { step++; good = 0; } }
-    else if (x.r === 'scared') { step = Math.max(0, Math.min(step, x.step) - (x.step < of - 1 || step < of ? 1 : 0)); good = 0; }
+    else if (step >= of) { if (x.r === 'good') reviews++; else { step = of - 1; good = x.r === 'more' ? NEED - 1 : 0; reviews = 0; } }
+    else if (x.r === 'good' && x.step === step) { if (++good >= NEED) { step++; good = 0; } }
+    else if (x.r === 'scared') { step = Math.max(0, Math.min(step, x.step) - 1); good = 0; }
   }
-  return { step, good };
+  return { step, good, reviews };
 }
 const done = (l) => prog(l.id).step >= l.steps.length;
 const current = (l) => Math.min(prog(l.id).step, l.steps.length - 1);
 const isOpen = (l, d) => !done(l) && (starts(l.id) <= d || state.log.some((x) => x.id === l.id && x.d <= d));
 const lastDay = (id, d) => state.log.reduce((m, x) => (x.id === id && x.slot !== 'set' && x.d < d && x.d > m ? x.d : m), '');
 
-/* Today's practice: the open lesson that has waited longest. With none open, review a finished one. */
+const reviewDay = (l) => add(lastDay(l.id, '9999') || today(), REVIEW[Math.min(prog(l.id).reviews, REVIEW.length - 1)]);
+
+/* Today's practice: the open lesson that has waited longest. Finished lessons come back when due,
+   at most every other day while others are open. With none open, everything is review. */
 function planned(d, slot) {
   const saved = entry(d, slot);
   if (saved) return saved;
   const other = slot === 'am' ? 'pm' : 'am', taken = entry(d, other)?.id || (slot === 'pm' ? planned(d, 'am').id : '');
   const pick = (ids, ok) => ids.map(lesson).filter((l) => l.id !== taken && ok(l)).sort((a, b) => (lastDay(a.id, d) < lastDay(b.id, d) ? -1 : lastDay(a.id, d) > lastDay(b.id, d) ? 1 : 0))[0];
   const mine = Object.keys(TRACKS[slot]), theirs = Object.keys(TRACKS[other]), open = (l) => isOpen(l, d), ready = (l) => open(l) && (!HELPS[l.id] || done(lesson(HELPS[l.id])));
-  const l = pick(mine, ready) || pick(theirs, ready) || pick(mine, open) || pick(theirs, open) || pick(mine, done) || pick(theirs, done) || lesson(mine[0]);
-  return { id: l.id, step: current(l) };
+  const resting = state.log.some((x) => x.review && (x.d === add(d, -1) || x.d === d)) || (slot === 'pm' && !entry(d, 'am') && planned(d, 'am').review);
+  const old = !resting && pick(mine, (l) => done(l) && reviewDay(l) <= d);
+  const l = old || pick(mine, ready) || pick(theirs, ready) || pick(mine, open) || pick(theirs, open) || pick(mine, done) || pick(theirs, done) || lesson(mine[0]);
+  return { id: l.id, step: current(l), review: done(l) };
 }
 
 function record(d, slot, id, step, r) {
-  const before = JSON.stringify(state), l = lesson(id), was = prog(id).step, item = { d, slot, id, step, r };
+  const before = JSON.stringify(state), l = lesson(id), was = prog(id).step, item = { d, slot, id, step, r, ...(done(l) && { review: true }) };
   const at = slot === 'x' ? -1 : state.log.findIndex((x) => x.d === d && x.slot === slot);
   if (at >= 0) state.log[at] = item; else state.log.push(item);
   store();
@@ -87,12 +95,12 @@ function record(d, slot, id, step, r) {
   const p = prog(id);
   say(p.step > was ? (done(l) ? `Rusty finished “${l.name}”!` : `Step passed! Next: “${l.steps[p.step][0]}”.`)
     : p.step < was ? `Saved. Next time, back to “${l.steps[p.step][0]}”. That is normal.`
-      : r === 'good' && !done(l) ? 'Saved. One more good practice passes this step.' : r === 'scared' ? 'Saved. Give him a break, and keep the next one shorter.' : 'Saved.', before);
+      : r === 'good' && !done(l) ? 'Saved. Half a stripe! One more good practice passes this step.' : r === 'scared' ? 'Saved. Give him a break, and keep the next one shorter.' : r === 'good' && was >= l.steps.length ? 'Saved. He still remembers!' : 'Saved.', before);
 }
 
 /* Small pieces of page */
 const ageWeeks = () => Math.max(0, Math.floor(between(state.born, today()) / 7));
-const stripes = (l) => `<span class="stripes" role="img" aria-label="${prog(l.id).step} of ${l.steps.length} stripes earned">${l.steps.map((_, i) => `<i class="${i < prog(l.id).step ? 'in' : ''}"></i>`).join('')}</span>`;
+const stripes = (l) => `<span class="stripes" role="img" aria-label="${prog(l.id).step} of ${l.steps.length} stripes earned">${l.steps.map((_, i) => `<i class="${i < prog(l.id).step ? 'in' : i === prog(l.id).step && prog(l.id).good ? 'half' : ''}"></i>`).join('')}</span>`;
 const check = (act, id, on, name, note) => `<li><button class="check" type="button" data-act="${act}" data-id="${id}" aria-pressed="${on}"><span class="box" aria-hidden="true"></span><span><b>${name}</b><small>${note}</small></span></button></li>`;
 const due = (r) => (state.repeats[r[0]] ? add(state.repeats[r[0]], r[2]) : add(state.start, r[2]));
 const when = (k) => { const n = between(today(), k); return n < 0 ? `Was due ${show(k)}` : n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : `Due ${show(k)}`; };
@@ -100,15 +108,15 @@ const repeatRow = (r) => check('repeat', r[0], state.repeats[r[0]] === today(), 
 const vetDay = (v) => add(state.born, v[1] * 7);
 const vetRow = (v) => check('vet', v[0], !!state.vet[v[0]], v[2], `${state.vet[v[0]] ? `Done ${show(state.vet[v[0]])}` : `Around ${show(vetDay(v))}, at ${v[1]} weeks old`}. ${v[3]}`);
 
-const howTo = `<ol><li><b>Two practices a day,</b> one in the morning and one at night. Tap one to see what to do. It takes 2 to 5 minutes.</li><li><b>Tap how it went.</b> After ${NEED} good practices he passes that step and earns a stripe. Then the app shows you the next step.</li><li><b>New lessons start on set dates.</b> Each lesson stays open until he passes all its steps, however long that takes.</li></ol>`;
+const howTo = `<ol><li><b>Two practices a day,</b> one in the morning and one at night. Tap one to see what to do. It takes 2 to 5 minutes.</li><li><b>Tap how it went.</b> Each good practice fills half a stripe. After ${NEED}, he passes that step. Then the app shows you the next step.</li><li><b>New lessons start on set dates.</b> Each lesson stays open until he passes all its steps, however long that takes.</li><li><b>Reviews keep him from forgetting.</b> Finished lessons come back after 1 week, then 2 weeks, then about once a month.</li></ol>`;
 
 /* The three answers, each with what the app will do next. */
 function answers(l, step) {
   const p = prog(l.id), fin = done(l), on = step === p.step;
   return [
-    ['good', fin || !on ? 'Keeps his skill fresh' : p.good + 1 < NEED ? `Good practice ${p.good + 1} of ${NEED} on this step` : step + 1 < l.steps.length ? 'He passes this step and moves up' : 'He passes the last step'],
-    ['more', 'Same step again next time'],
-    ['scared', p.step && !(fin && step < l.steps.length - 1) ? 'Goes back one step, to something easier' : 'Same step next time, but shorter'],
+    ['good', fin || !on ? 'Keeps his skill fresh' : p.good + 1 < NEED ? `Good practice ${p.good + 1} of ${NEED}. Fills half a stripe` : step + 1 < l.steps.length ? 'He passes this step and moves up' : 'He passes the last step'],
+    ['more', fin ? 'Opens this lesson again for more practice' : 'Same step again next time'],
+    ['scared', fin ? 'Opens this lesson again, starting gently' : p.step ? 'Goes back one step, to something easier' : 'Same step next time, but shorter'],
   ];
 }
 
@@ -133,7 +141,7 @@ const pages = {
     const next = live ? Object.keys(SLOTS).find((k) => !entry(d, k)) : '';
     const rows = Object.keys(SLOTS).map((k) => {
       const x = planned(d, k), did = entry(d, k), l = lesson(x.id);
-      const line = did ? `✓ ${RESULTS[did.r]}` : done(l) ? 'Quick review' : `Step ${x.step + 1} of ${l.steps.length}: ${l.steps[x.step][0]}`;
+      const line = did ? `✓ ${RESULTS[did.r]}` : done(l) ? 'Quick review, so he remembers' : `Step ${x.step + 1} of ${l.steps.length}: ${l.steps[x.step][0]}`;
       return `<li><a class="session ${did ? 'did' : ''} ${k === next ? 'next' : ''}" href="#practice/${d}/${k}"><small>${SLOTS[k]}${!live && !did ? ', nothing saved' : ''}</small><b>${l.name}</b><span>${line}</span></a></li>`;
     }).join('');
     const soon = REPEATS.filter((r) => due(r) <= t || state.repeats[r[0]] === t);
@@ -144,7 +152,7 @@ const pages = {
     return `<p class="when">${show(d, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
       <h1 tabindex="-1">${!live ? 'Looking back' : next ? 'Rusty’s day' : 'Rusty is done for today'}</h1>
       <div class="band"><svg viewBox="0 0 120 100" aria-hidden="true"><use href="#cat"/></svg>
-        <div><b>${w <= WEEKS ? `Week ${w} of ${WEEKS}` : 'Past the 16 weeks'}</b><span>${got} of ${all} stripes earned</span><span>${ageWeeks()} weeks old</span></div></div>
+        <div><b>${w <= WEEKS ? `Week ${w} of ${WEEKS}` : 'Keeping him trained'}</b><span>${got} of ${all} stripes earned</span><span>${ageWeeks()} weeks old</span></div></div>
       ${state.knows2 ? '' : `<section class="step how"><h2>How it works</h2>${howTo}<button type="button" data-act="knows" data-id="x">Got it</button></section>`}
       <h2>Training <small>2 to 5 minutes each</small></h2><ol class="plain">${rows}</ol>
       <div class="days">${d > state.start ? `<a href="${to(add(d, -1))}">‹ ${show(add(d, -1))}</a>` : '<span></span>'}${live ? '' : `<a href="${to(add(d, 1))}">${show(add(d, 1))} ›</a>`}</div>
@@ -160,9 +168,9 @@ const pages = {
   extra(id) { return lesson(id) ? stepPage(today(), 'x', id, current(lesson(id))) : pages.lessons(); },
   lessons() {
     const t = today(), kind = (l) => (done(l) ? 'done' : isOpen(l, t) ? 'open' : 'later');
-    return `<h1 tabindex="-1">Lessons</h1><p>Lessons open on set dates and stay open until Rusty passes every step. Each step he passes earns a stripe.</p>${[['open', 'Open now'], ['later', 'Coming up'], ['done', 'Finished']].map(([k, title]) => {
+    return `<h1 tabindex="-1">Lessons</h1><p>Lessons open on set dates and stay open until Rusty passes every step. One good practice fills half a stripe. Two fill it, and he passes that step.</p>${[['open', 'Open now'], ['later', 'Coming up'], ['done', 'Finished']].map(([k, title]) => {
       const some = LESSONS.filter((l) => kind(l) === k).sort((a, b) => (starts(a.id) < starts(b.id) ? -1 : starts(a.id) > starts(b.id) ? 1 : 0));
-      return some.length ? `<h2>${title}</h2><ul class="plain">${some.map((l) => `<li><a class="card" href="#lesson/${l.id}"><b>${l.name}</b><small>${k === 'later' ? `Starts ${show(starts(l.id))}` : k === 'done' ? 'All steps passed' : `Now on step ${prog(l.id).step + 1} of ${l.steps.length}: ${l.steps[current(l)][0]}`}</small>${stripes(l)}</a></li>`).join('')}</ul>` : '';
+      return some.length ? `<h2>${title}</h2><ul class="plain">${some.map((l) => `<li><a class="card" href="#lesson/${l.id}"><b>${l.name}</b><small>${k === 'later' ? `Starts ${show(starts(l.id))}` : k === 'done' ? `Next review around ${show(reviewDay(l) < t ? t : reviewDay(l))}` : `Now on step ${prog(l.id).step + 1} of ${l.steps.length}: ${l.steps[current(l)][0]}`}</small>${k !== 'done' && prog(l.id).good ? `<span class="count">✓ ${prog(l.id).good} of ${NEED} good practices on this step</span>` : ''}${stripes(l)}</a></li>`).join('')}</ul>` : '';
     }).join('')}`;
   },
   lesson(id) {
@@ -171,7 +179,7 @@ const pages = {
     const p = prog(id), open = isOpen(l, today());
     return `<a class="back" href="#lessons">‹ All lessons</a><h1 tabindex="-1">${l.name}</h1><p>${l.why}</p>
       ${l.before ? `<p class="warn">${l.before}</p>` : ''}
-      <p>${done(l) ? 'Finished. It comes back now and then as a review.' : open ? 'Open now. It stays open until he passes every step.' : `Starts ${show(starts(id))}. You can start early with an extra practice.`}</p>
+      <p>${done(l) ? `Finished. It comes back for a quick review around ${show(reviewDay(l) < today() ? today() : reviewDay(l))}, so he does not forget.` : open ? 'Open now. It stays open until he passes every step.' : `Starts ${show(starts(id))}. You can start early with an extra practice.`}</p>
       ${HELPS[id] && !done(lesson(HELPS[id])) ? `<p>It joins your daily plan once he finishes <a href="#lesson/${HELPS[id]}">${lesson(HELPS[id]).name}</a>.</p>` : ''}
       <a class="button" href="#extra/${id}">${done(l) ? 'Review this lesson' : `Practice step ${p.step + 1} now`}</a>
       <h2>The steps, in order</h2>

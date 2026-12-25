@@ -78,6 +78,8 @@ small { font-size: 15px; color: var(--soft); }
 .stripes { display: flex; gap: 7px; margin: 10px 0 6px; padding-left: 4px; }
 .stripes i { width: 11px; height: 22px; border-radius: 6px; transform: skewX(-14deg); box-shadow: inset 0 0 0 2px var(--line); }
 .stripes i.in { background: var(--accent); box-shadow: none; }
+.stripes i.half { background: linear-gradient(to top, var(--accent) 50%, transparent 50%); box-shadow: inset 0 0 0 2px var(--accent); }
+.count { margin-top: 4px; color: var(--rust); font-size: 15px; font-weight: 700; }
 
 .check { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 16px; background: var(--card); color: var(--ink); font-weight: 400; text-align: left; }
 .check b, .check small { display: block; }
@@ -131,6 +133,6 @@ nav a { flex: 1; max-width: 128px; min-height: 48px; border-radius: 10px; color:
 nav svg { display: block; width: 26px; height: 26px; margin: 2px auto 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 nav [aria-current] { color: var(--rust); font-weight: 700; }
 #toast { position: fixed; z-index: 3; left: 16px; right: 16px; bottom: calc(var(--safe-bottom) + 76px); display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 608px; min-height: 56px; margin: 0 auto; padding: 4px 6px 4px 18px; border-radius: 14px; background: var(--raised); color: var(--ink); box-shadow: 0 6px 24px #000000; }
-#toast button { background: none; color: var(--rust); text-decoration: underline; }
+#toast button { flex: none; background: none; color: var(--rust); text-decoration: underline; }
 /* Keeps scrolled text from showing behind the clock on an iPhone. */
 body::before { content: ''; position: fixed; z-index: 2; inset: 0 0 auto; height: var(--safe-top); background: var(--page); }
